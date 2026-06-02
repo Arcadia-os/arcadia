@@ -1,0 +1,16 @@
+[package]
+name         = "agent-normalize"
+version      = "0.0.1"
+edition      = "2021"
+rust-version = "1.80"
+license      = "Apache-2.0"
+repository   = "https://github.com/dgithinjibit/agent"
+description  = "6-pass unicode normalization for DLP and injection scanning. Vendored into Arcadia OS from agent-isolate."
+
+[dependencies]
+unicode-normalization = "0.1"
+
+[lints.rust]
+unsafe_code     = "forbid"
+unused_must_use = "deny"
+unreachable_pub = "warn"

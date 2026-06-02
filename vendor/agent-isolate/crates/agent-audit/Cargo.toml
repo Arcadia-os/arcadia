@@ -1,0 +1,18 @@
+[package]
+name         = "agent-audit"
+version      = "0.0.1"
+edition      = "2021"
+rust-version = "1.80"
+license      = "Apache-2.0"
+repository   = "https://github.com/dgithinjibit/agent"
+description  = "Structured audit event emitter. Vendored into Arcadia OS from agent-isolate."
+
+[dependencies]
+agent-core     = { path = "../agent-core" }
+agent-recorder = { path = "../agent-recorder" }
+tracing        = "0.1"
+
+[lints.rust]
+unsafe_code     = "forbid"
+unused_must_use = "deny"
+unreachable_pub = "warn"

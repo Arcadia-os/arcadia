@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = [
+    "core",
+    # Vendored from https://github.com/dgithinjibit/agent (agent-isolate).
+    # Re-licensed under Apache-2.0; see vendor/agent-isolate/LICENSE.
+    # We pull the subset Arcadia needs: 6-layer sandbox, RedactedSecret,
+    # BLAKE3 hash-chained recorder, structured auditor, URL/DLP scanner.
+    "vendor/agent-isolate/crates/agent-core",
+    "vendor/agent-isolate/crates/agent-normalize",
+    "vendor/agent-isolate/crates/agent-config",
+    "vendor/agent-isolate/crates/agent-recorder",
+    "vendor/agent-isolate/crates/agent-audit",
+    "vendor/agent-isolate/crates/agent-scanner",
+    "vendor/agent-isolate/crates/agent-sandbox",
+]
+
+[workspace.package]
+version    = "0.1.0"
+edition    = "2024"
+license    = "Apache-2.0"
+repository = "https://github.com/arcadia-os/arcadia"
+rust-version = "1.95"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs           = "allow"
+rust_2018_idioms       = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+pedantic       = { level = "warn", priority = -1 }
+nursery        = { level = "warn", priority = -1 }
+unwrap_used    = "warn"
+expect_used    = "warn"
+todo           = "warn"
+dbg_macro      = "warn"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+
+[profile.release]
+lto           = "fat"
+codegen-units = 1
+panic         = "abort"
+strip         = "symbols"
+debug         = false
+
+[profile.dev]
+opt-level = 1

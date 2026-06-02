@@ -1,0 +1,26 @@
+/target
+**/*.rs.bk
+*.swp
+*.swo
+.DS_Store
+.idea/
+.vscode/
+Cargo.lock.bak
+*.profraw
+*.profdata
+
+# Build artifacts from buildroot / linux base layer
+buildroot/output/
+buildroot/dl/
+*.img
+*.bin
+*.qcow2
+
+# Local environment
+.env
+.env.local
+
+# Kernel-side internal planning. Not for the team repo — partner-by-partner
+# work splits live in WhatsApp + 2-week reports. This file is the kernel
+# partner's private "what's next" doc.
+KERNEL_ROADMAP.md
