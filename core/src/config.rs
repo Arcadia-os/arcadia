@@ -31,6 +31,25 @@ pub struct DaemonConfig {
     /// policy violation, and credential leak. See [`crate::audit`].
     #[serde(default)]
     pub audit:    AuditConfig,
+    /// Observability endpoint. Prometheus scrape target, localhost-only.
+    #[serde(default)]
+    pub metrics:  MetricsConfig,
+}
+
+/// `[metrics]` config. The exposer always binds `127.0.0.1` (never off-host);
+/// only the port and enable flag are operator-tunable.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetricsConfig {
+    /// Serve the localhost `/metrics` HTTP endpoint.
+    pub enabled: bool,
+    /// Port for `127.0.0.1:<port>/metrics`. Defaults to 9090 (team convention).
+    pub port:    u16,
+}
+
+impl Default for MetricsConfig {
+    fn default() -> Self {
+        Self { enabled: true, port: crate::metrics::exposer::DEFAULT_PORT }
+    }
 }
 
 impl Default for DaemonConfig {
@@ -42,6 +61,7 @@ impl Default for DaemonConfig {
             zerocopy: ZeroCopyConfig::default(),
             sandbox:  SandboxConfig::default(),
             audit:    AuditConfig::default(),
+            metrics:  MetricsConfig::default(),
         }
     }
 }
@@ -60,6 +80,59 @@ impl DaemonConfig {
 
         let text = std::fs::read_to_string(&path).map_err(Error::from)?;
         toml::from_str(&text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))
+    }
+
+    /// Enforce cross-field invariants that TOML parsing can't express.
+    ///
+    /// `userspace` controls the *policy*, not the *checks*: the same invariants
+    /// are evaluated either way, but in PID-1 (production) mode a violation is a
+    /// hard [`Error::Config`], while in `--userspace` (dev) mode it's a logged
+    /// warning so local iteration isn't blocked. This is the runtime half of the
+    /// roadmap's "flip prod `strict=true`" item — dev stays permissive, prod
+    /// refuses to boot mis-configured.
+    ///
+    /// # Errors
+    /// [`Error::Config`] in PID-1 mode if any invariant is violated.
+    pub fn validate(&self, userspace: bool) -> Result<()> {
+        let mut problems: Vec<String> = Vec::new();
+
+        // Production security posture: the sandbox must run in strict mode
+        // (every isolation layer required, no best-effort silent downgrade) and
+        // must not disable itself. Dev mode legitimately relaxes both.
+        if self.sandbox.enabled && !self.sandbox.strict {
+            problems.push(
+                "sandbox.strict = false (production must require every isolation layer)".into(),
+            );
+        }
+        if !self.sandbox.enabled {
+            problems.push("sandbox.enabled = false (production must not disable isolation)".into());
+        }
+
+        // A vCPU RT priority outside the kernel's SCHED_FIFO range [1, 99] can
+        // never be honoured; catch the typo at load rather than at promotion.
+        if !(1..=99).contains(&self.sched.vcpu_rt_priority) {
+            problems.push(format!(
+                "sched.vcpu_rt_priority {} out of SCHED_FIFO range [1, 99]",
+                self.sched.vcpu_rt_priority
+            ));
+        }
+
+        // vsock listen port 0 is a wildcard the guest can't dial deterministically.
+        if self.ipc.listen_port == 0 {
+            problems.push("ipc.listen_port = 0 (guests need a fixed port to dial)".into());
+        }
+
+        if problems.is_empty() {
+            return Ok(());
+        }
+
+        let summary = problems.join("; ");
+        if userspace {
+            tracing::warn!(problems = %summary, "config: invariants relaxed in userspace mode");
+            Ok(())
+        } else {
+            Err(Error::Config(format!("production config invariants violated: {summary}")))
+        }
     }
 }
 
@@ -151,6 +224,47 @@ impl Default for ZeroCopyConfig {
             fallback:    Some(ZeroCopyKind::Loopback),
             queue_depth: default_queue_depth(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A config that satisfies every production invariant.
+    fn strict_prod() -> DaemonConfig {
+        let mut cfg = DaemonConfig::default();
+        cfg.sandbox.enabled = true;
+        cfg.sandbox.strict = true;
+        cfg
+    }
+
+    #[test]
+    fn strict_prod_config_validates_in_pid1_mode() {
+        strict_prod().validate(false).unwrap();
+    }
+
+    #[test]
+    fn non_strict_sandbox_is_fatal_in_pid1_mode() {
+        let mut cfg = strict_prod();
+        cfg.sandbox.strict = false;
+        let err = cfg.validate(false).unwrap_err();
+        assert!(matches!(err, Error::Config(_)));
+    }
+
+    #[test]
+    fn non_strict_sandbox_is_tolerated_in_userspace() {
+        // The default config (strict=false) is what dev runs; it must not block
+        // `--userspace`.
+        DaemonConfig::default().validate(true).unwrap();
+    }
+
+    #[test]
+    fn bad_rt_priority_and_zero_port_are_caught() {
+        let mut cfg = strict_prod();
+        cfg.sched.vcpu_rt_priority = 200;
+        cfg.ipc.listen_port = 0;
+        assert!(cfg.validate(false).is_err());
     }
 }
 

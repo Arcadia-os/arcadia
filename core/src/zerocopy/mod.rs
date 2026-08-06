@@ -236,17 +236,32 @@ async fn run_service(cfg: ZeroCopyConfig, mut cmd_rx: mpsc::Receiver<Command>) -
     }
 
     let channel = LoopbackChannel::new(&cfg);
+    let metrics = crate::metrics::metrics().map(|m| m.zerocopy.clone());
 
     while let Some(cmd) = cmd_rx.recv().await {
+        // Backpressure signal: commands still queued behind this one.
+        if let Some(m) = &metrics {
+            // len() is the count waiting in the mpsc; +1 for the one in hand.
+            #[allow(clippy::cast_possible_wrap)]
+            m.queue_depth.set((cmd_rx.len() + 1) as i64);
+        }
         match cmd {
             Command::NicToGpu(frame) => {
+                let started = std::time::Instant::now();
                 if let Err(e) = channel.send(Direction::NicToGpu, frame).await {
                     warn!(error = %e, "zerocopy: drop NicToGpu frame (channel closed)");
                 }
+                if let Some(m) = &metrics {
+                    m.send_us.observe(started.elapsed().as_micros() as f64);
+                }
             }
             Command::GpuToNic(frame) => {
+                let started = std::time::Instant::now();
                 if let Err(e) = channel.send(Direction::GpuToNic, frame).await {
                     warn!(error = %e, "zerocopy: drop GpuToNic frame (channel closed)");
+                }
+                if let Some(m) = &metrics {
+                    m.send_us.observe(started.elapsed().as_micros() as f64);
                 }
             }
             Command::Shutdown(ack) => {

@@ -53,6 +53,14 @@ impl Daemon {
     pub async fn bootstrap(cli: Cli) -> anyhow::Result<Self> {
         let config = config::DaemonConfig::load(cli.config.as_deref())
             .context("load daemon config")?;
+        // Enforce config invariants before we act on them. In PID-1 mode a bad
+        // config is fatal (loud); userspace mode logs and continues.
+        config.validate(cli.userspace).context("validate daemon config")?;
+
+        // Bring the metrics registry up first thing so every subsystem's handle
+        // exists regardless of whether `sched::bootstrap` runs (userspace mode
+        // may skip parts of it). Idempotent.
+        metrics::init();
 
         if !cli.userspace {
             boot::early_mounts().context("early mounts")?;
@@ -80,6 +88,11 @@ impl Daemon {
                 // Benchmarks are part of the Month-2 deliverable but live behind a
                 // subcommand so the production boot path stays clean.
                 arcadia_bench(args, self.config).await
+            }
+            Some(Command::BenchLaunch(args)) => {
+                // Phase-4 end-to-end launch smoke. Needs the sandbox manager
+                // (every launch goes through it) plus the KVM + IPC config.
+                kvm::bench::run(args, self.config, self.sandbox).await
             }
         }
     }

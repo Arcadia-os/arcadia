@@ -24,3 +24,8 @@ buildroot/dl/
 # work splits live in WhatsApp + 2-week reports. This file is the kernel
 # partner's private "what's next" doc.
 KERNEL_ROADMAP.md
+
+# Local development / planning artifacts — not for the team repo.
+# Kiro specs and the kernel partner's private implementation notes stay local.
+.kiro/
+dans-implementation/
