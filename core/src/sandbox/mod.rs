@@ -124,17 +124,47 @@ impl Default for SandboxConfig {
     }
 }
 
-/// Outcome of a `Manager::prepare` call. The hypervisor-launching path either
-/// uses the [`Self::Isolated`] `LaunchConfig` to re-exec under sandbox, or
-/// passes through unchanged when isolation is disabled / unavailable.
+/// Outcome of a `Manager::prepare` call. The hypervisor-launching path turns it
+/// into a spawnable command via [`Prepared::into_command`]: the [`Self::Isolated`]
+/// arm re-execs through the sandbox launcher, while [`Self::PassThrough`] invokes
+/// the hypervisor directly (isolation disabled / kernel support absent).
 pub enum Prepared {
-    /// Sandbox is configured. The orchestrator should `spawn` this command
-    /// (which is `arcadia-init` itself, with the sandbox-init env marker)
-    /// instead of invoking the hypervisor directly.
+    /// Sandbox is configured. Re-execs `arcadia-init` with the sandbox-init env
+    /// marker, which applies Landlock/seccomp/caps and then `execve`s the
+    /// hypervisor argv held in the [`LaunchConfig`].
     Isolated(LaunchConfig),
     /// Sandbox is disabled or skipped (e.g. `--userspace` on a kernel without
-    /// Landlock). The caller invokes the hypervisor directly.
-    PassThrough,
+    /// Landlock). Carries the raw hypervisor argv to invoke directly.
+    PassThrough { command: Vec<String> },
+}
+
+impl Prepared {
+    /// Turn the prepared launch into a spawnable [`tokio::process::Command`].
+    ///
+    /// For [`Self::Isolated`] this is the sandbox re-exec wrapper (via
+    /// `agent_sandbox::prepare_sandbox_cmd`); for [`Self::PassThrough`] it's the
+    /// hypervisor argv directly. Either way the caller just `.spawn()`s it.
+    ///
+    /// # Errors
+    /// [`Error::Supervisor`] if the sandbox launcher rejects the config, or
+    /// [`Error::Kvm`] if a pass-through command is empty.
+    #[cfg(target_os = "linux")]
+    pub fn into_command(self) -> Result<tokio::process::Command> {
+        match self {
+            Self::Isolated(launch) => {
+                let std_cmd = agent_sandbox::prepare_sandbox_cmd(launch).map_err(map_sandbox_err)?;
+                Ok(tokio::process::Command::from(std_cmd))
+            }
+            Self::PassThrough { command } => {
+                let (bin, args) = command
+                    .split_first()
+                    .ok_or_else(|| Error::Kvm("pass-through command is empty".into()))?;
+                let mut cmd = tokio::process::Command::new(bin);
+                cmd.args(args);
+                Ok(cmd)
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -164,7 +194,7 @@ impl Manager {
     ) -> Result<Prepared> {
         if !self.cfg.enabled {
             info!(%workload, "sandbox disabled; falling back to pass-through launch");
-            return Ok(Prepared::PassThrough);
+            return Ok(Prepared::PassThrough { command });
         }
 
         let started = Instant::now();
@@ -295,7 +325,7 @@ mod tests {
             std::env::temp_dir(),
             vec!["/usr/bin/true".into()],
         ).unwrap();
-        assert!(matches!(prepared, Prepared::PassThrough));
+        assert!(matches!(prepared, Prepared::PassThrough { .. }));
     }
 
     #[test]

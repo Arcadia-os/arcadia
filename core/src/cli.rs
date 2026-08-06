@@ -27,6 +27,30 @@ pub enum Command {
     Run,
     /// Month-2 benchmark suite. Runs locally; produces a Prometheus dump on stdout.
     Bench(BenchArgs),
+    /// Phase-4 end-to-end smoke: launch one MicroVM under the sandbox, exchange
+    /// a vsock `Hello` with the guest, then shut it down. Requires the
+    /// `kvm-backend` feature and a `cloud-hypervisor` binary + guest kernel.
+    BenchLaunch(BenchLaunchArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct BenchLaunchArgs {
+    /// Guest kernel image (bzImage / PVH). Must exist; the hypervisor boots it.
+    #[arg(long, env = "ARCADIA_GUEST_KERNEL")]
+    pub kernel: PathBuf,
+
+    /// Optional guest rootfs / disk image.
+    #[arg(long, env = "ARCADIA_GUEST_ROOTFS")]
+    pub rootfs: Option<PathBuf>,
+
+    /// vsock context id to assign the guest. Defaults to 3 (first id above the
+    /// reserved 0–2 range).
+    #[arg(long, default_value_t = 3)]
+    pub vsock_cid: u32,
+
+    /// How long to wait for the guest to dial back over vsock before giving up.
+    #[arg(long, default_value_t = 10)]
+    pub timeout_secs: u64,
 }
 
 #[derive(Debug, Args)]

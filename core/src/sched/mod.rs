@@ -150,13 +150,21 @@ fn install_cgroup(cfg: &SchedConfig, compute_cpus: &[u32]) -> Result<()> {
 }
 
 /// Pin the calling thread to a single CPU. Used by vCPU worker threads.
-pub fn pin_current_thread(cpu: u32) -> Result<()> {
+pub fn pin_current_thread(cpu: u32) -> Result<()> { pin_thread(0, cpu) }
+
+/// Pin an arbitrary thread (by kernel tid) to a single CPU.
+///
+/// `tid` of `0` targets the calling thread; a non-zero tid targets another
+/// thread — the mechanism [`crate::kvm::placement`] uses to pin a hypervisor's
+/// vCPU threads, which live in a different process. `sched_setaffinity` works
+/// cross-process as long as the caller has permission (PID 1 always does).
+pub fn pin_thread(tid: i32, cpu: u32) -> Result<()> {
     use nix::sched::{CpuSet, sched_setaffinity};
     use nix::unistd::Pid;
 
     let mut set = CpuSet::new();
     set.set(cpu as usize).map_err(Error::from)?;
-    sched_setaffinity(Pid::from_raw(0), &set).map_err(Error::from)?;
+    sched_setaffinity(Pid::from_raw(tid), &set).map_err(Error::from)?;
     Ok(())
 }
 
@@ -167,7 +175,19 @@ pub fn pin_current_thread(cpu: u32) -> Result<()> {
 ///
 /// On non-Linux targets this is a compile-time no-op returning `Ok(false)`.
 #[cfg(target_os = "linux")]
-pub fn try_promote_to_fifo(priority: i32) -> Result<bool> {
+pub fn try_promote_to_fifo(priority: i32) -> Result<bool> { promote_thread_to_fifo(0, priority) }
+
+#[cfg(not(target_os = "linux"))]
+pub fn try_promote_to_fifo(_priority: i32) -> Result<bool> { Ok(false) }
+
+/// Promote an arbitrary thread (by kernel tid) to SCHED_FIFO at `priority`.
+///
+/// `tid` of `0` targets the calling thread; a non-zero tid targets another
+/// thread, which is how [`crate::kvm::placement`] promotes a hypervisor's vCPU
+/// threads. Same best-effort `EPERM` → `Ok(false)` contract as
+/// [`try_promote_to_fifo`].
+#[cfg(target_os = "linux")]
+pub fn promote_thread_to_fifo(tid: i32, priority: i32) -> Result<bool> {
     if !(1..=99).contains(&priority) {
         return Err(Error::Sched(format!(
             "SCHED_FIFO priority {priority} out of [1, 99]"
@@ -180,10 +200,10 @@ pub fn try_promote_to_fifo(priority: i32) -> Result<bool> {
     param.sched_priority = priority;
 
     // SAFETY: `sched_setscheduler` is a pure syscall wrapper. The `&param`
-    // pointer must outlive the call (it does — it's stack-local), and `0` as
-    // the pid means the calling thread. No aliasing or lifetime concerns.
+    // pointer must outlive the call (it does — it's stack-local), and `tid`
+    // names the target thread (0 = calling thread). No aliasing concerns.
     let t0 = Instant::now();
-    let rc = unsafe { libc::sched_setscheduler(0, libc::SCHED_FIFO, &param) };
+    let rc = unsafe { libc::sched_setscheduler(tid, libc::SCHED_FIFO, &param) };
     let elapsed_us = t0.elapsed().as_micros() as f64;
     if let Some(m) = metrics::metrics() {
         m.sched.fifo_promotion_us.observe(elapsed_us);
@@ -200,17 +220,17 @@ pub fn try_promote_to_fifo(priority: i32) -> Result<bool> {
     let errno = unsafe { *libc::__errno_location() };
     match errno {
         libc::EPERM => {
-            warn!(priority, "SCHED_FIFO promotion denied (need CAP_SYS_NICE); continuing as SCHED_OTHER");
+            warn!(priority, tid, "SCHED_FIFO promotion denied (need CAP_SYS_NICE); continuing as SCHED_OTHER");
             Ok(false)
         }
         _ => Err(Error::Sched(format!(
-            "sched_setscheduler(SCHED_FIFO, {priority}) failed: errno={errno}"
+            "sched_setscheduler(SCHED_FIFO, {priority}) on tid={tid} failed: errno={errno}"
         ))),
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn try_promote_to_fifo(_priority: i32) -> Result<bool> { Ok(false) }
+pub fn promote_thread_to_fifo(_tid: i32, _priority: i32) -> Result<bool> { Ok(false) }
 
 /// Report the current thread's scheduling policy. Mostly useful in tests and
 /// the bench output. Returns the raw `int` policy value from `sched_getscheduler`.

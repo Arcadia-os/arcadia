@@ -9,9 +9,18 @@
 //! machines without `/dev/kvm` access during scaffolding.
 
 use async_trait::async_trait;
-use tracing::{info, warn};
 
-use crate::{config::KvmConfig, error::Result, sandbox};
+use crate::error::Result;
+
+pub mod bench;
+#[cfg(feature = "kvm-backend")]
+pub mod ch;
+pub mod placement;
+pub mod registry;
+pub mod service;
+
+pub use registry::{VmRecord, VmRegistry};
+pub use service::{KvmHandle, Service};
 
 /// Stable identifier for a managed MicroVM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -39,33 +48,44 @@ pub trait Hypervisor: Send + Sync {
     async fn shutdown(&self, id: VmId) -> Result<()>;
 }
 
-/// Opaque handle returned by `launch`. Internally holds the API socket path or
-/// the in-process vmm instance, depending on backend.
+/// Handle returned by `launch`. Carries everything the supervisor needs to
+/// talk to, place, and later tear down a running guest:
+///
+/// - `api_socket` — the Cloud Hypervisor REST control socket for this VM.
+/// - `child_pid` — the hypervisor process PID (the sandbox re-exec child), used
+///   for reaping and for `kvm::placement` to find the vCPU threads under it.
+/// - `vsock_cid` — the guest's assigned context id, so the IPC layer can
+///   correlate an inbound vsock connection back to its VM.
+/// - `netns` — the per-VM network namespace name (Phase 6). `Some` once the
+///   guest has been placed in its own firewall-ready netns; `None` when netns
+///   provisioning was skipped (non-Linux, or provisioning failed non-fatally).
+///   Partner 2's egress firewall attaches policy to this namespace by name.
 pub struct VmHandle {
-    pub id: VmId,
+    pub id:         VmId,
+    pub api_socket: std::path::PathBuf,
+    pub child_pid:  u32,
+    pub vsock_cid:  u32,
+    pub netns:      Option<String>,
 }
 
-/// Long-running service task: accepts launch/shutdown commands over an internal
-/// channel and drives the backend. Spawned by the supervisor.
+/// Build the KVM service. Returns the caller [`KvmHandle`] (clone it to launch
+/// guests or hand the [`VmRegistry`] to the IPC listener) and the [`Service`]
+/// future the supervisor spawns on its own task.
 ///
-/// `sandbox` is held for the lifetime of the service because every launch
-/// request first asks the manager for a [`crate::sandbox::Prepared`] before
-/// the hypervisor is spawned. The handle is cheap to clone, so a per-request
-/// `clone()` is fine.
-pub async fn serve(cfg: KvmConfig, sandbox: sandbox::Manager) -> anyhow::Result<()> {
-    info!(
-        backend = ?cfg.backend,
-        sandbox_enabled = sandbox.config().enabled,
-        sandbox_strict  = sandbox.config().strict,
-        "kvm service starting (stub)",
-    );
-    if !cfg!(feature = "kvm-backend") {
-        warn!("kvm-backend feature disabled — running as a no-op service");
-    }
-    // Hold the sandbox manager alive even though the stub doesn't launch
-    // anything yet. Once the real Cloud Hypervisor backend lands, this loop
-    // will receive `VmSpec`s and call `sandbox.prepare(...)` per launch.
-    let _ = &sandbox;
-    futures::future::pending::<()>().await;
-    Ok(())
+/// Splitting construction from running is what lets the supervisor distribute
+/// the handle — in particular the shared registry — to other tasks *before* the
+/// command loop starts. `sandbox` is owned by the service for its lifetime:
+/// every launch asks the manager for a [`crate::sandbox::Prepared`] before the
+/// hypervisor is spawned.
+///
+/// This replaces the old `serve` no-op: the returned service actually accepts
+/// launch/shutdown commands and drives the [`ch::Backend`] (under `kvm-backend`)
+/// or fails launches fast with a clear message (without it) — never the former
+/// silent forever-pending.
+#[must_use]
+pub fn service(
+    cfg: crate::config::KvmConfig,
+    sandbox: crate::sandbox::Manager,
+) -> (KvmHandle, Service) {
+    service::channel(cfg, sandbox)
 }

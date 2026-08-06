@@ -70,31 +70,55 @@ async fn vsock_rtt(iterations: u64) -> anyhow::Result<Summary> {
     use tokio_vsock::{VsockAddr, VsockStream, VMADDR_CID_LOCAL};
 
     use crate::config::IpcConfig;
+    use crate::ipc::frame::{Body, Frame, Hello, HEADER_LEN, PROTOCOL_VERSION};
     use crate::ipc::Listener;
+    use crate::kvm::{VmId, VmRecord, VmRegistry};
 
     // Pick a port from the high ephemeral range to avoid collisions.
     let port: u32 = 51_500 + (std::process::id() % 1000);
     let cfg = IpcConfig { host_cid: VMADDR_CID_LOCAL, listen_port: port };
     let listener = Listener::bind(&cfg)
         .map_err(|e| anyhow::anyhow!("listener bind: {e}"))?;
-    let server = tokio::spawn(listener.run());
+    // The bench client dials from VMADDR_CID_LOCAL; register that CID so its
+    // Hello is accepted (the session refuses unregistered CIDs — Fix 2). No real
+    // VM is launched; the bench just measures the framed Ping/Pong loop.
+    let registry = VmRegistry::new();
+    registry.insert(VmRecord { id: VmId(1), vsock_cid: VMADDR_CID_LOCAL, child_pid: None });
+    let server = tokio::spawn(listener.run(registry));
 
     let mut client = VsockStream::connect(VsockAddr::new(VMADDR_CID_LOCAL, port))
         .await?;
 
-    let payload = vec![0xa5u8; 64];
-    let len_bytes = (payload.len() as u32).to_le_bytes();
-    let mut hdr_buf = [0u8; 4];
-    let mut body_buf = vec![0u8; payload.len()];
+    // Handshake once — the session rejects data frames before Hello.
+    let hello = Frame::new(
+        0,
+        Body::Hello(Hello { protocol: PROTOCOL_VERSION, agent: "bench".into() }),
+    )
+    .encode()
+    .map_err(|e| anyhow::anyhow!("encode hello: {e}"))?;
+    client.write_all(&hello).await?;
+    client.flush().await?;
+
+    // Pre-encode a Ping; corr_id doesn't matter for the RTT measurement so we
+    // keep it fixed and reuse the buffer across iterations.
+    let ping = Frame::new(1, Body::Ping)
+        .encode()
+        .map_err(|e| anyhow::anyhow!("encode ping: {e}"))?;
+    let mut hdr_buf = [0u8; HEADER_LEN];
 
     let mut samples = Vec::with_capacity(iterations as usize);
     for _ in 0..iterations {
         let t0 = Instant::now();
-        client.write_all(&len_bytes).await?;
-        client.write_all(&payload).await?;
+        client.write_all(&ping).await?;
         client.flush().await?;
+        // Read the Pong: fixed header, then its (empty) body.
         client.read_exact(&mut hdr_buf).await?;
-        client.read_exact(&mut body_buf).await?;
+        let body_len = Frame::body_len_from_header(&hdr_buf)
+            .map_err(|e| anyhow::anyhow!("pong header: {e}"))? as usize;
+        if body_len > 0 {
+            let mut body = vec![0u8; body_len];
+            client.read_exact(&mut body).await?;
+        }
         samples.push(t0.elapsed().as_nanos() as u64);
     }
     drop(client);
