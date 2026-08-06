@@ -19,6 +19,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use tracing::{info, warn};
 
+use arcadia_core::boot::{self, ShutdownAction};
 use arcadia_core::{Cli, Daemon, sandbox};
 
 fn main() -> ExitCode {
@@ -35,6 +36,9 @@ fn main() -> ExitCode {
     }
 
     let cli = Cli::parse();
+    // Capture before `cli` is moved into bootstrap: it decides whether a return
+    // from the supervisor means "reboot the box" (PID 1) or "exit the process".
+    let userspace = cli.userspace;
 
     if let Err(err) = init_logging(&cli) {
         eprintln!("arcadia-init: failed to initialise logging: {err:?}");
@@ -66,16 +70,40 @@ fn main() -> ExitCode {
         daemon.run().await
     });
 
-    match result {
-        Ok(()) => {
+    // In `--userspace` mode we're a normal process: just exit with a code. As
+    // real PID 1, returning from `main` panics the kernel, so we must hand off
+    // to `reboot(2)` explicitly — a clean shutdown powers off, a fault reboots
+    // (fail closed rather than limp on in an undefined state).
+    match (userspace, result) {
+        (true, Ok(())) => {
             info!("arcadia-init shutting down cleanly");
             ExitCode::SUCCESS
         }
-        Err(err) => {
-            // PID 1 dying takes the whole machine down with it. We log loudly so the
-            // kernel panic that follows has context. Userspace mode just exits non-zero.
+        (true, Err(err)) => {
             warn!(error = ?err, "arcadia-init terminated with error");
             ExitCode::from(1)
+        }
+        (false, outcome) => {
+            let action = match &outcome {
+                Ok(()) => {
+                    info!("arcadia-init: supervisor exited cleanly; powering off");
+                    ShutdownAction::PowerOff
+                }
+                Err(err) => {
+                    warn!(error = ?err, "arcadia-init: supervisor faulted; rebooting (fail-closed)");
+                    ShutdownAction::Reboot
+                }
+            };
+            // Never returns on success. If reboot(2) is rejected (shouldn't
+            // happen as PID 1), fall through to a non-zero exit so the kernel
+            // panic that follows at least carries our logs.
+            match boot::shutdown_system(action) {
+                Ok(never) => match never {},
+                Err(e) => {
+                    warn!(error = ?e, "arcadia-init: reboot(2) failed; exiting to kernel");
+                    ExitCode::from(1)
+                }
+            }
         }
     }
 }
