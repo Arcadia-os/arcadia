@@ -1,0 +1,8 @@
+[toolchain]
+# Use the developer's installed default toolchain. We deliberately don't pin a
+# channel here — every contributor runs on a recent stable (>=1.95) and pinning
+# was causing rustup to reinstall in a broken state. If we ever need a specific
+# nightly (e.g. for `-Zsanitizer`), pin it temporarily in a branch.
+channel    = "stable"
+components = ["rustfmt", "clippy", "rust-src"]
+profile    = "default"

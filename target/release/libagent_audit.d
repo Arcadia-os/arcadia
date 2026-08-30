@@ -1,0 +1,1 @@
+/run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/libagent_audit.rlib: /run/media/michael/WORKSPACE2/acadia-os/arcadia/vendor/agent-isolate/crates/agent-audit/src/lib.rs /run/media/michael/WORKSPACE2/acadia-os/arcadia/vendor/agent-isolate/crates/agent-core/src/lib.rs /run/media/michael/WORKSPACE2/acadia-os/arcadia/vendor/agent-isolate/crates/agent-recorder/src/lib.rs

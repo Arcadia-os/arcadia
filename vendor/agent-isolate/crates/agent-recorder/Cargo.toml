@@ -1,0 +1,30 @@
+[package]
+name         = "agent-recorder"
+version      = "0.0.1"
+edition      = "2021"
+rust-version = "1.80"
+license      = "Apache-2.0"
+repository   = "https://github.com/dgithinjibit/agent"
+description  = "Hash-chained JSONL evidence log with redaction. Vendored into Arcadia OS from agent-isolate."
+
+[dependencies]
+agent-core  = { path = "../agent-core" }
+serde       = { version = "1", features = ["derive"] }
+serde_json  = "1"
+blake3      = "1"
+hex         = "0.4"
+parking_lot = "0.12"
+thiserror   = "1"
+uuid        = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code     = "forbid"
+unused_must_use = "deny"
+unreachable_pub = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"

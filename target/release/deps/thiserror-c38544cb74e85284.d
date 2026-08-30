@@ -1,0 +1,14 @@
+/run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/deps/thiserror-c38544cb74e85284.d: /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/lib.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/aserror.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/display.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/var.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/private.rs /run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/build/thiserror-3013899561f0285d/out/private.rs
+
+/run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/deps/libthiserror-c38544cb74e85284.rlib: /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/lib.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/aserror.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/display.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/var.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/private.rs /run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/build/thiserror-3013899561f0285d/out/private.rs
+
+/run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/deps/libthiserror-c38544cb74e85284.rmeta: /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/lib.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/aserror.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/display.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/var.rs /home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/private.rs /run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/build/thiserror-3013899561f0285d/out/private.rs
+
+/home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/lib.rs:
+/home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/aserror.rs:
+/home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/display.rs:
+/home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/var.rs:
+/home/michael/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.18/src/private.rs:
+/run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/build/thiserror-3013899561f0285d/out/private.rs:
+
+# env-dep:OUT_DIR=/run/media/michael/WORKSPACE2/acadia-os/arcadia/target/release/build/thiserror-3013899561f0285d/out
