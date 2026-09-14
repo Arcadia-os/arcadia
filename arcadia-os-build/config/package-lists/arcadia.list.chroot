@@ -1,0 +1,16 @@
+# Partner 2's UI & Display Server Shortcut
+sway
+wayland-protocols
+xwayland
+alacritty
+socat
+
+# Partner 1's Hardware Abstraction
+firmware-linux-nonfree
+nvidia-driver
+rocm-opencl-runtime
+
+# Base System
+systemd
+curl
+sudo

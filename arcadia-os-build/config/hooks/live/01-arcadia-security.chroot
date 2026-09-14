@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+echo "--> Hardening Arcadia OS User Spaces..."
+
+# Create the dedicated isolated group
+addgroup --system --gid 990 arcadia-frame
+
+# Create the system users attached to the group without login shells
+adduser --system --uid 991 --ingroup arcadia-frame --no-create-home --shell /bin/false arcadia-dashboard
+adduser --system --uid 992 --ingroup arcadia-frame --no-create-home --shell /bin/false arcadia-panel
+
+# Inject the tmpfiles.d rule to securely mount /run/arcadia at boot
+echo "d /run/arcadia 0750 arcadia-dashboard arcadia-frame -" > /etc/tmpfiles.d/arcadia.conf
