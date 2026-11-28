@@ -1,0 +1,12 @@
+target/
+chroot/
+binary/
+cache/
+bin/
+*.iso
+*.deb
+*.AppImage
+*.sock
+*.img
+orchestrator.toml
+id.json
