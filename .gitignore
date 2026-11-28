@@ -10,3 +10,4 @@ bin/
 *.img
 orchestrator.toml
 id.json
+arcadia-os-build/config/packages.chroot/*.deb
